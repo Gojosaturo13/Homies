@@ -1,0 +1,65 @@
+name: Build Pasal Ledger APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'archive/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Reconstruct Android project archive
+        run: |
+          cat archive/part*.b64 > /tmp/pasal-ledger.zip.b64
+          base64 --decode /tmp/pasal-ledger.zip.b64 > /tmp/pasal-ledger.zip
+          unzip -t /tmp/pasal-ledger.zip
+          unzip -q /tmp/pasal-ledger.zip -d .
+          test -f pasal-ledger-android/android/app/src/main/java/com/pasalledger/mobile/MainActivity.kt
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build debug APK
+        working-directory: pasal-ledger-android/android
+        run: |
+          gradle --version
+          gradle --no-daemon assembleDebug
+
+      - name: Verify APK
+        run: |
+          test -s pasal-ledger-android/android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh pasal-ledger-android/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pasal-ledger-debug-apk
+          path: pasal-ledger-android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
